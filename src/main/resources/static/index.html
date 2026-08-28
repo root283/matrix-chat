@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f0f1e">
+    <title>Matrix Chat · 私密聊天</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+    <!-- 登录视图 -->
+    <section id="login-view" class="view active">
+        <div class="login-card">
+            <div class="logo">
+                <div class="logo-icon">🔒</div>
+                <h1>Matrix Chat</h1>
+                <p class="subtitle">端到端加密 · 本地存储 · 跨省通信</p>
+            </div>
+            <form id="login-form">
+                <label>
+                    <span>XMPP 账号</span>
+                    <input type="text" id="login-username" placeholder="用户名" autocomplete="off" required>
+                </label>
+                <label>
+                    <span>密码</span>
+                    <input type="password" id="login-password" placeholder="密码" required>
+                </label>
+                <label>
+                    <span>服务器域名</span>
+                    <input type="text" id="login-domain" placeholder="如 openim.nl" value="openim.nl" autocomplete="off" required>
+                </label>
+                <label>
+                    <span>WebSocket 端点（wss://）</span>
+                    <input type="text" id="login-ws" placeholder="留空自动填充，或手动指定 wss://host:port/path" autocomplete="off">
+                </label>
+                <p class="tip">
+                    在公共 XMPP 服务器注册账号即可跨省通信。<br>
+                    推荐 openim.nl（支持网页注册 + WebSocket，已验证可用）。<br>
+                    部署到静态托管后，手机直接访问，电脑关机也能用。
+                </p>
+                <button type="submit" class="btn-primary">
+                    <span>🔐</span> 登录
+                </button>
+                <button type="button" class="btn-ghost" id="open-register-btn">
+                    <span>✎</span> 注册新账号
+                </button>
+                <button type="button" class="btn-link" id="web-register-btn">
+                    打开网页注册 →
+                </button>
+                <div id="login-error" class="error-msg"></div>
+            </form>
+        </div>
+    </section>
+
+    <!-- 会话列表视图 -->
+    <section id="chat-list-view" class="view">
+        <header class="topbar">
+            <h2>聊天</h2>
+            <button class="icon-btn" id="new-chat-btn" title="发起聊天">✎</button>
+        </header>
+        <ul id="session-list" class="session-list"></ul>
+        <div id="empty-sessions" class="empty-tip" style="display:none">
+            <div class="empty-icon">💬</div>
+            <p>暂无聊天记录</p>
+            <p class="empty-sub">点击右上角 ✎ 发起新对话</p>
+        </div>
+    </section>
+
+    <!-- 聊天窗口视图 -->
+    <section id="chat-view" class="view">
+        <header class="topbar">
+            <button class="icon-btn" id="back-btn">‹</button>
+            <h2 id="chat-peer-name">对方</h2>
+            <button class="icon-btn" id="menu-btn">⋮</button>
+        </header>
+        <div id="message-list" class="message-list"></div>
+        <div class="encrypt-badge" id="encrypt-badge">🔓 未加密</div>
+        <div class="input-bar">
+            <label class="upload-btn" title="发送图片/视频">
+                <span>＋</span>
+                <input type="file" id="file-input" accept="image/*,video/*" hidden>
+            </label>
+            <textarea id="msg-input" placeholder="输入消息…" rows="1"></textarea>
+            <button class="send-btn" id="send-btn">发送</button>
+        </div>
+    </section>
+
+</div>
+
+<!-- 注册账号对话框 -->
+<div id="register-modal" class="modal" style="display:none">
+    <div class="modal-card">
+        <h3>注册新账号</h3>
+        <label>
+            <span>用户名</span>
+            <input type="text" id="reg-username" placeholder="字母数字" autocomplete="off" required>
+        </label>
+        <label>
+            <span>密码</span>
+            <input type="password" id="reg-password" placeholder="密码" required>
+        </label>
+        <label>
+            <span>服务器域名</span>
+            <input type="text" id="reg-domain" placeholder="如 openim.nl" value="openim.nl" autocomplete="off" required>
+        </label>
+        <!-- CAPTCHA 区（动态显示） -->
+        <div id="captcha-section" style="display:none">
+            <label>
+                <span>验证码</span>
+                <input type="text" id="reg-captcha" placeholder="输入图中的字符" autocomplete="off">
+            </label>
+            <div id="captcha-image-wrap" style="margin:8px 0; text-align:center;"></div>
+            <p class="tip" style="font-size:12px; margin:4px 0">
+                <a href="#" id="captcha-fallback-link" target="_blank">看不清？点此在网页打开验证码</a>
+            </p>
+        </div>
+        <p class="tip" style="font-size:12px">通过 XEP-0077 协议注册。若服务器不支持，请改用「打开网页注册」。</p>
+        <div id="register-error" class="error-msg"></div>
+        <div class="modal-actions">
+            <button class="btn-ghost" id="cancel-register">取消</button>
+            <button class="btn-primary" id="confirm-register">提交注册</button>
+        </div>
+    </div>
+</div>
+
+<!-- 新建聊天对话框 -->
+<div id="new-chat-modal" class="modal" style="display:none">
+    <div class="modal-card">
+        <h3>发起聊天</h3>
+        <input type="text" id="new-peer-jid" placeholder="对方 JID，如 alice@openim.nl" autocomplete="off">
+        <div class="modal-actions">
+            <button class="btn-ghost" id="cancel-new-chat">取消</button>
+            <button class="btn-primary" id="confirm-new-chat">开始聊天</button>
+        </div>
+    </div>
+</div>
+
+<!-- 图片/视频预览 -->
+<div id="media-preview" class="modal" style="display:none">
+    <div class="media-preview-card">
+        <button class="close-preview" id="close-preview">×</button>
+        <div id="media-container"></div>
+    </div>
+</div>
+
+<!-- Strophe.js：本地副本（离线可用，无需 CDN） -->
+<script src="js/strophe.umd.js"></script>
+<!-- 应用模块 -->
+<script src="js/db.js"></script>
+<script src="js/crypto.js"></script>
+<script src="js/xmpp.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
